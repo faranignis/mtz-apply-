@@ -27,6 +27,11 @@ class MainActivity : Activity() {
     private val themeManagerPkg = "com.android.thememanager"
 
     private val device by lazy { DeviceInfo.read() }
+    private val priv by lazy { Privileged(this) { runOnUiThread { refreshStatus() } } }
+    private val themeDirs = listOf(
+        "/sdcard/MIUI/theme",
+        "/sdcard/Android/data/com.android.thememanager/files/MIUI/theme",
+    )
     private var picked: File? = null
     private var reportText = ""
 
@@ -49,6 +54,8 @@ class MainActivity : Activity() {
         root.addView(applyBtn)
         copyBtn = button("Salin laporan") { copy("laporan", reportText, "Laporan disalin") }.apply { isEnabled = false }
         root.addView(copyBtn)
+        root.addView(button("Hubungkan AX Manager / Shizuku") { toast(priv.connect()) })
+        root.addView(button("Lihat folder tema (via AX)") { showThemeDirs() })
         root.addView(button("Salin perintah ADB (izin file)") {
             copy("adb", "adb shell appops set $packageName MANAGE_EXTERNAL_STORAGE allow", "Disalin. Jalankan di PC.")
         })
@@ -64,8 +71,11 @@ class MainActivity : Activity() {
         setContentView(ScrollView(this).apply { addView(root) })
     }
 
-    override fun onResume() {
-        super.onResume()
+    override fun onStart() { super.onStart(); priv.start() }
+    override fun onDestroy() { priv.stop(); super.onDestroy() }
+    override fun onResume() { super.onResume(); refreshStatus() }
+
+    private fun refreshStatus() {
         val tm = try { packageManager.getPackageInfo(themeManagerPkg, 0); true } catch (e: Exception) { false }
         val adb = Settings.Global.getInt(contentResolver, Settings.Global.ADB_ENABLED, 0) == 1
         status.text = buildString {
@@ -73,6 +83,12 @@ class MainActivity : Activity() {
             appendLine("Android ${device.androidRelease} (SDK ${device.sdk}), ${device.model}")
             appendLine("USB debugging: " + if (adb) "AKTIF" else "MATI")
             appendLine("Akses semua file: " + if (storageGranted()) "DIBERIKAN" else "BELUM")
+            appendLine("AX Manager/Shizuku: " + when {
+                priv.ready -> "TERSAMBUNG"
+                priv.granted -> "diizinkan, menyambung"
+                priv.serverAvailable -> "berjalan, izin belum diberikan"
+                else -> "tidak berjalan"
+            })
             append("Theme Manager: " + if (tm) "ada" else "tidak ditemukan")
         }
     }
@@ -119,7 +135,11 @@ class MainActivity : Activity() {
     private fun applyTheme() {
         val src = picked ?: return
         var target = src
-        if (storageGranted()) {
+        if (priv.granted) {
+            // Salin sebagai shell lewat AX Manager; tidak butuh akses semua file.
+            val results = themeDirs.take(1).map { it to priv.copy(src.absolutePath, it) }
+            output.text = reportText + "\n\n== Salin via AX ==\n" + results.joinToString("\n") { "${it.first}: ${it.second}" }
+        } else if (storageGranted()) {
             try {
                 val dir = File(Environment.getExternalStorageDirectory(), "MIUI/theme").apply { mkdirs() }
                 target = File(dir, src.name).also { src.copyTo(it, overwrite = true) }
@@ -135,6 +155,15 @@ class MainActivity : Activity() {
         catch (e: ActivityNotFoundException) {
             try { startActivity(Intent.createChooser(view(null), "Buka dengan")) }
             catch (e2: Exception) { toast("Tidak ada aplikasi yang bisa membuka .mtz") }
+        }
+    }
+
+    private fun showThemeDirs() {
+        if (!priv.ready) { toast("Hubungkan AX Manager dulu (tunggu status TERSAMBUNG)"); return }
+        output.text = buildString {
+            themeDirs.forEach { appendLine("== $it ==\n${priv.list(it)}\n") }
+            appendLine("== /sdcard/Android/data/com.android.thememanager ==")
+            append(priv.list("/sdcard/Android/data/com.android.thememanager"))
         }
     }
 

@@ -9,7 +9,17 @@ Aplikasi Android untuk menguji berkas tema Xiaomi `.mtz` pada **HyperOS 1** (dan
 
 > Uji statis adalah heuristik. Lolos tidak menjamin tema tampil benar; HyperOS 1 bisa mengabaikan komponen tertentu. Belum diuji di perangkat nyata.
 
-## Izin file (sekali)
+## Akses penyimpanan lewat AX Manager (tanpa "Akses semua file")
+
+MTZ Tester memakai API Shizuku, yang juga dipahami [AX Manager](https://github.com/fahrez182/AxManager) (menurut README-nya, aplikasi berbasis Shizuku-API bisa tersambung tanpa Shizuku berjalan).
+
+1. Jalankan AX Manager (start via ADB nirkabel atau root).
+2. Di MTZ Tester ketuk **Hubungkan AX Manager / Shizuku**, lalu izinkan di dialog AX Manager. Bila tidak muncul dialog, izinkan di menu *Privilege* (mode AX-Stealth mematikan dialog).
+3. Status berubah menjadi TERSAMBUNG. **Coba apply** kini menyalin `.mtz` ke `/sdcard/MIUI/theme` sebagai shell. **Lihat folder tema** menampilkan isi folder tema, termasuk `Android/data/com.android.thememanager`.
+
+Bila server menolak UserService, aplikasi mencoba `cp` lewat proses Shizuku (memakai refleksi pada API internal). Belum diuji di perangkat nyata.
+
+## Izin file (alternatif, sekali)
 
 Android 14 (dasar HyperOS 1) butuh "Akses semua file":
 

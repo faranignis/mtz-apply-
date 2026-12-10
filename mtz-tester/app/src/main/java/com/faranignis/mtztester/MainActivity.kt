@@ -50,10 +50,11 @@ class MainActivity : Activity() {
         status = TextView(this).apply { textSize = 14f; setPadding(0, 24, 0, 24) }
         root.addView(status)
         root.addView(button("Pilih & uji file .mtz") { pickMtz() })
-        applyBtn = button("Coba apply di Theme Manager") { applyTheme() }.apply { isEnabled = false }
+        applyBtn = button("Salin ke folder tema") { applyTheme() }.apply { isEnabled = false }
         root.addView(applyBtn)
         copyBtn = button("Salin laporan") { copy("laporan", reportText, "Laporan disalin") }.apply { isEnabled = false }
         root.addView(copyBtn)
+        root.addView(button("Buka Theme Manager") { openThemeManager() })
         root.addView(button("Hubungkan AX Manager / Shizuku") { toast(priv.connect()) })
         root.addView(button("Lihat folder tema (via AX)") { showThemeDirs() })
         root.addView(button("Salin perintah ADB (izin file)") {
@@ -134,17 +135,35 @@ class MainActivity : Activity() {
 
     private fun applyTheme() {
         val src = picked ?: return
-        var target = src
         if (priv.granted) {
-            // Salin sebagai shell lewat AX Manager; tidak butuh akses semua file.
-            val results = themeDirs.take(1).map { it to priv.copy(src.absolutePath, it) }
-            output.text = reportText + "\n\n== Salin via AX ==\n" + results.joinToString("\n") { "${it.first}: ${it.second}" }
-        } else if (storageGranted()) {
+            // Salin langsung ke folder tema (bukan memberi Theme Manager URI dari penyimpanan app ini).
+            val sb = StringBuilder(reportText).append("\n\n== Salin via AX ==\n")
+            themeDirs.forEach { d ->
+                val r = priv.copy(src.absolutePath, d)
+                val check = if (!priv.ready) "" else
+                    if (priv.list(d).lines().contains("- ${src.name}")) " (terverifikasi ada)" else " (TIDAK ditemukan setelah salin)"
+                sb.appendLine("$d: $r$check")
+            }
+            sb.append("\nLalu tekan 'Buka Theme Manager' dan cari di tema lokal/impor.")
+            output.text = sb.toString()
+            return
+        }
+        var target = src
+        if (storageGranted()) {
             try {
                 val dir = File(Environment.getExternalStorageDirectory(), "MIUI/theme").apply { mkdirs() }
                 target = File(dir, src.name).also { src.copyTo(it, overwrite = true) }
             } catch (e: Exception) { target = src }
         }
+        viewInThemeManager(target)
+    }
+
+    private fun openThemeManager() {
+        val i = packageManager.getLaunchIntentForPackage(themeManagerPkg)
+        if (i == null) toast("Theme Manager tidak ditemukan") else startActivity(i)
+    }
+
+    private fun viewInThemeManager(target: File) {
         val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", target)
         fun view(pkg: String?) = Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(uri, "application/octet-stream")
